@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDC Log Analyzer</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Producer&ndash;Consumer Log Analyzer</h1>
+    <p class="subtitle">CS-426L &middot; Parallel &amp; Distributed Computing &middot; CLO-5</p>
+  </header>
+
+  <main class="layout">
+
+    <!-- 1. Generate Data -->
+    <section class="card" id="section-generate">
+      <h2>1. Generate Data</h2>
+      <div class="controls">
+        <label>Files
+          <input type="number" id="gen-files" value="4" min="1" max="64">
+        </label>
+        <label>Lines / file
+          <input type="number" id="gen-lines" value="30000" min="100" step="1000">
+        </label>
+        <label>Seed
+          <input type="number" id="gen-seed" value="42">
+        </label>
+        <button id="btn-generate" class="btn btn-primary">Generate</button>
+      </div>
+      <div class="table-wrap">
+        <table id="files-table">
+          <thead><tr><th>File</th><th>Size</th><th>Lines</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. Run Analysis -->
+    <section class="card" id="section-analyze">
+      <h2>2. Run Analysis</h2>
+      <div class="controls mode-select">
+        <label class="mode-option">
+          <input type="radio" name="mode" value="serial" checked>
+          Serial
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="parallel">
+          Producer&ndash;Consumer
+        </label>
+        <button id="btn-analyze" class="btn btn-primary">Run</button>
+      </div>
+      <div class="controls" id="parallel-params" style="display:none;">
+        <label>Producers
+          <input type="number" id="pc-producers" value="2" min="1" max="4">
+        </label>
+        <label>Consumers
+          <input type="number" id="pc-consumers" value="4" min="1" max="8">
+        </label>
+        <label>Queue size
+          <input type="number" id="pc-queue-size" value="1000" min="100" max="5000" step="100">
+        </label>
+      </div>
+    </section>
+
+    <!-- 3. Live Progress -->
+    <section class="card" id="section-progress">
+      <h2>3. Live Progress</h2>
+      <div class="progress-grid">
+        <div class="stat-tile">
+          <div class="stat-value" id="prog-lines">0</div>
+          <div class="stat-label">Lines processed</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-value" id="prog-elapsed">0.0s</div>
+          <div class="stat-label">Elapsed</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-value" id="prog-queue">&mdash;</div>
+          <div class="stat-label">Queue depth</div>
+        </div>
+      </div>
+      <div class="progress-bar-outer">
+        <div class="progress-bar-inner" id="progress-bar"></div>
+      </div>
+      <div class="charts-grid" id="pc-live-charts" style="display:none;">
+        <div class="chart-box">
+          <canvas id="chart-queue-depth"></canvas>
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-consumers"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Results -->
+    <section class="card" id="section-results">
+      <h2>4. Results</h2>
+      <div class="stats-strip">
+        <div class="stat-tile">
+          <div class="stat-value" id="res-total">&mdash;</div>
+          <div class="stat-label">Total lines</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-value" id="res-malformed">&mdash;</div>
+          <div class="stat-label">Malformed</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-value" id="res-elapsed">&mdash;</div>
+          <div class="stat-label">Elapsed (s)</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-value" id="res-throughput">&mdash;</div>
+          <div class="stat-label">Lines / sec</div>
+        </div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-box">
+          <canvas id="chart-status"></canvas>
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-ips"></canvas>
+        </div>
+      </div>
+      <div class="fingerprint-box">
+        <span class="fingerprint-label">Fingerprint:</span>
+        <code id="res-fingerprint">&mdash;</code>
+      </div>
+    </section>
+
+    <!-- 5. Correctness Check -->
+    <section class="card" id="section-compare">
+      <h2>5. Correctness Check</h2>
+      <div class="controls">
+        <button id="btn-compare" class="btn btn-primary">Run Both &amp; Compare</button>
+      </div>
+      <div id="compare-status" class="compare-status"></div>
+      <div id="compare-verdict" class="verdict-box" style="display:none;">
+        <div class="verdict-headline" id="verdict-headline"></div>
+        <div class="progress-grid">
+          <div class="stat-tile">
+            <div class="stat-value" id="cmp-serial-time">&mdash;</div>
+            <div class="stat-label">Serial time (s)</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-value" id="cmp-parallel-time">&mdash;</div>
+            <div class="stat-label">Parallel time (s)</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-value" id="cmp-speedup">&mdash;</div>
+            <div class="stat-label">Speedup</div>
+          </div>
+        </div>
+        <div class="fingerprint-box" id="cmp-diff-box" style="display:none;">
+          <span class="fingerprint-label">Diff:</span>
+          <code id="cmp-diff-text"></code>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Race Condition Demo -->
+    <section class="card" id="section-race">
+      <h2>6. Race Condition Demo</h2>
+      <div class="controls">
+        <label>Threads
+          <input type="number" id="race-threads" value="8" min="1" max="32">
+        </label>
+        <label>Increments / thread
+          <input type="number" id="race-increments" value="1000" min="10" max="100000">
+        </label>
+        <button id="btn-race-run" class="btn btn-primary">Run Unsafe vs Safe</button>
+        <button id="btn-race-trials" class="btn btn-primary">Run 5 Trials Unsafe</button>
+      </div>
+
+      <div class="race-grid">
+        <div class="race-panel race-unsafe">
+          <h3>WITHOUT LOCK</h3>
+          <div class="race-stat-row"><span>Expected:</span><span id="unsafe-expected">&mdash;</span></div>
+          <div class="race-stat-row"><span>Actual:</span><span id="unsafe-actual">&mdash;</span></div>
+          <div class="race-stat-row"><span>Lost updates:</span><span id="unsafe-lost">&mdash;</span></div>
+          <div class="race-verdict" id="unsafe-verdict">&mdash;</div>
+        </div>
+        <div class="race-panel race-safe">
+          <h3>WITH LOCK</h3>
+          <div class="race-stat-row"><span>Expected:</span><span id="safe-expected">&mdash;</span></div>
+          <div class="race-stat-row"><span>Actual:</span><span id="safe-actual">&mdash;</span></div>
+          <div class="race-stat-row"><span>Lost updates:</span><span id="safe-lost">&mdash;</span></div>
+          <div class="race-verdict" id="safe-verdict">&mdash;</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <h3>5 Unsafe Trials &mdash; a different wrong answer every time</h3>
+        <table id="race-trials-table">
+          <thead><tr><th>Trial</th><th>Expected</th><th>Actual</th><th>Lost Updates</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h3>Thread Interleaving (unsafe run)</h3>
+      <div class="chart-box race-timeline-box" id="race-timeline-box">
+        <canvas id="race-timeline-canvas"></canvas>
+      </div>
+      <p class="race-explain">
+        Each worker thread increments the shared counter in three separate steps:
+        read the current value, pause briefly, then write back value&nbsp;+&nbsp;1.
+        Without a lock, two threads can both read the same value before either
+        writes it back &mdash; whichever one writes second overwrites the other's
+        update, and one increment is silently lost. The red dots above mark reads
+        that collided this way. The locked version forces every thread to finish
+        its read-pause-write as one uninterrupted step, so no two threads ever read
+        the same value and no increment is ever lost.
+      </p>
+    </section>
+
+    <!-- 7. Benchmarks -->
+    <section class="card" id="section-benchmark">
+      <h2>7. Benchmarks</h2>
+      <div class="controls">
+        <label>Runs / config
+          <input type="number" id="bench-runs" value="3" min="1" max="10">
+        </label>
+        <label>Lines / file
+          <input type="number" id="bench-lines" value="50000" min="1000" step="1000">
+        </label>
+        <label>Files
+          <input type="number" id="bench-files" value="4" min="1" max="16">
+        </label>
+        <label>Seed
+          <input type="number" id="bench-seed" value="42">
+        </label>
+        <button id="btn-benchmark" class="btn btn-primary">Run Benchmark Suite</button>
+      </div>
+      <div id="bench-status" class="compare-status"></div>
+      <div class="progress-bar-outer">
+        <div class="progress-bar-inner" id="bench-progress-bar"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="bench-table">
+          <thead><tr><th>Config</th><th>Mean time (s)</th><th>Speedup</th><th>Fingerprint</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="chart-box" id="bench-chart-box">
+        <canvas id="chart-bench-speedup"></canvas>
+      </div>
+
+      <div class="fingerprint-box" id="bench-downloads" style="display:none;">
+        <span class="fingerprint-label">Downloads:</span>
+        <span id="bench-download-links"></span>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/race.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/bench.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+data/logs/*.log
+data/logs_bench/
+results/benchmark_2*.csv
+!results/benchmark_sample.csv
+!results/benchmark_summary.csv
+__pycache__/
+*.pyc
+venv/
+.venv/
